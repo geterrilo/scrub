@@ -4,6 +4,8 @@ Remove secrets and personal data from Sentry-compatible error events.
 
 These are the rules [Errilo](https://www.errilo.com/en/), an error tracker compatible with Sentry SDKs, runs on every event before it stores anything. They are published so that you can read what is filtered, and run them yourself. No dependency, no I/O, no network: it runs in Node.js, in a browser and in a Web Worker.
 
+Try them in your browser: paste an event or some logs in the [PII scrubber](https://www.errilo.com/en/tools/pii-scrubber/), and see which rule masks what. Nothing is uploaded.
+
 ```sh
 npm install @errilo/scrub
 ```
