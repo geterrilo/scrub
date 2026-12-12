@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - run: pnpm install --frozen-lockfile
 
@@ -52,6 +52,14 @@ jobs:
       - name: Package (contents, no Node.js import, loads)
         run: pnpm check:package
 
+      # Last: the steps above run TypeScript files, which Node.js 20 cannot.
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 20
+
+      - name: The built package runs on Node.js 20 (oldest of `engines`)
+        run: node scripts/oldest-node.mjs
+
   commitlint:
     name: Commit messages
     runs-on: ubuntu-24.04
@@ -66,7 +74,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - run: pnpm install --frozen-lockfile
 

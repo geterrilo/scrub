@@ -5,7 +5,7 @@ Thanks for helping. Issues and pull requests are welcome, in English or in Frenc
 **Using an AI coding agent?** It must follow [AGENTS.md](AGENTS.md). Most agents read it on their own.
 
 1. Fork, then create a branch from `main`.
-2. `pnpm install`, make your change with its tests. Node.js 24 runs the TypeScript files as they are.
+2. `pnpm install`, make your change with its tests. Node.js 26 runs the TypeScript files as they are.
 3. `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:package` must pass. `pnpm format` fixes formatting.
 4. Open a pull request. CI runs the same checks.
 

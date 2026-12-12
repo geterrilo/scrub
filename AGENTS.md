@@ -27,6 +27,7 @@ Rules for any AI coding agent working on this repository, and for the people who
 - `src/scrub.ts`: the walk through an event, what is exempt, the budgets.
 - `src/ip.ts`: truncation of `user.ip_address`.
 - `test/assert.ts`: the few assertions of the tests, on top of `node:assert`.
+- `scripts/oldest-node.mjs`: runs the built package on the oldest Node.js of `engines` (CI). Plain JavaScript: that version does not run TypeScript.
 
 ## Checks before a commit
 
