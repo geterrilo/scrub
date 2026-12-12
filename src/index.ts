@@ -1,5 +1,6 @@
 export { truncateIp } from './ip.ts'
-export { FILTERED, isSensitiveKey, scrubString, TRUNCATED } from './patterns.ts'
+export { FILTERED, TRUNCATED } from './markers.ts'
+export { isSensitiveKey, scrubString } from './patterns.ts'
 export {
   FEEDBACK_KEPT_FIELDS,
   MAX_SCRUB_DEPTH,

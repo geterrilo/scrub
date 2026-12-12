@@ -14,8 +14,8 @@
  * reaches the output, so never as a value that was not scrubbed.
  */
 import { truncateIp } from './ip.ts'
+import { FILTERED, TRUNCATED } from './markers.ts'
 import {
-  FILTERED,
   isCardNumber,
   isSensitiveKey,
   scrubEncodedValue,
@@ -23,7 +23,6 @@ import {
   scrubString,
   scrubText,
   scrubUrlsOnly,
-  TRUNCATED,
 } from './patterns.ts'
 
 /** Maximum nesting depth that is scrubbed. */

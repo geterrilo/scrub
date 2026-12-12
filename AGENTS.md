@@ -22,6 +22,8 @@ Rules for any AI coding agent working on this repository, and for the people who
 ## Layout
 
 - `src/patterns.ts`: elementary rules on a name or a text (sensitive names, emails, IPs, cards, URLs, name/value pairs).
+- `src/secrets.ts`: secrets recognized by their format alone (tokens, JWTs, private keys, IBANs). Only formats that cannot be mistaken. The tests build tokens from parts: nothing in the repository may look real to a secret scanner.
+- `src/ranges.ts`, `src/markers.ts`: ranges to filter in a text, `[Filtered]` and `[Truncated]`.
 - `src/scrub.ts`: the walk through an event, what is exempt, the budgets.
 - `src/ip.ts`: truncation of `user.ip_address`.
 - `test/assert.ts`: the few assertions of the tests, on top of `node:assert`.

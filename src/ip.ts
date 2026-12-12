@@ -2,7 +2,7 @@
  * Truncation of `user.ip_address`, to keep less data: IPv4 to /24 (last byte `0`), IPv6 to /48
  * (first 3 groups, canonical compressed form). Any other value is filtered. Pure logic, no I/O.
  */
-import { FILTERED } from './patterns.ts'
+import { FILTERED } from './markers.ts'
 
 /** Longest IP text examined (IPv6 with an embedded IPv4 and a zone included); beyond: filtered. */
 const MAX_IP_LENGTH = 64

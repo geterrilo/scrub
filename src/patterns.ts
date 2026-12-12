@@ -4,10 +4,9 @@
  * an event is in `scrub.ts`.
  */
 
-export const FILTERED = '[Filtered]'
-
-/** Marks a container whose end was dropped beyond the node budget. */
-export const TRUNCATED = '[Truncated]'
+import { FILTERED } from './markers.ts'
+import { filterRanges, hideRanges, type Range } from './ranges.ts'
+import { knownSecrets } from './secrets.ts'
 
 // --- Key names ------------------------------------------------------------------------------
 
@@ -132,9 +131,9 @@ const EMAIL_LOCAL = /[A-Za-z0-9._%+-]/
 const EMAIL_DOMAIN = /[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*/y
 
 /** Email addresses: local part, `@`, domain (the dot is optional: `a@localhost`). Linear. */
-function scrubEmails(text: string): string {
-  if (!text.includes('@')) return text
-  let out = ''
+function emails(text: string): Range[] {
+  const ranges: Range[] = []
+  if (!text.includes('@')) return ranges
   let copied = 0
   let at = text.indexOf('@')
   while (at !== -1) {
@@ -143,14 +142,14 @@ function scrubEmails(text: string): string {
     EMAIL_DOMAIN.lastIndex = at + 1
     const domain = EMAIL_DOMAIN.exec(text)
     if (start < at && domain) {
-      out += text.slice(copied, start) + FILTERED
       copied = at + 1 + domain[0].length
+      ranges.push([start, copied])
       at = text.indexOf('@', copied)
     } else {
       at = text.indexOf('@', at + 1)
     }
   }
-  return out + text.slice(copied)
+  return ranges
 }
 
 function passesLuhn(digits: string): boolean {
@@ -204,9 +203,8 @@ const groupOffsets: number[] = []
  * groups that totals 13 to 19 digits and passes Luhn is filtered. The digits of a run are read
  * once; each candidate window costs at most 19 operations.
  */
-function scrubCards(text: string): string {
-  let out = ''
-  let copied = 0
+function cards(text: string): Range[] {
+  const ranges: Range[] = []
   let index = 0
   const length = text.length
   while (index < length) {
@@ -253,25 +251,27 @@ function scrubCards(text: string): string {
         if (digitCount >= 13 && passesLuhnRange(chainDigits, fromDigit, toDigit)) last = candidate
       }
       if (last !== -1) {
-        out += text.slice(copied, groupStarts[first]) + FILTERED
-        copied = groupEnds[last] as number
+        ranges.push([groupStarts[first] as number, groupEnds[last] as number])
         first = last
       }
     }
   }
-  return out + text.slice(copied)
+  return ranges
 }
 
 const IPV4 = /(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\d)(?!\.\d)/g
 
-function scrubIpv4(text: string): string {
-  return text.replace(IPV4, (match) => {
-    const octets = match.split('.').map(Number)
-    if (octets.some((octet) => octet > 255)) return match
+function ipv4s(text: string): Range[] {
+  const ranges: Range[] = []
+  IPV4.lastIndex = 0
+  for (let match = IPV4.exec(text); match; match = IPV4.exec(text)) {
+    const octets = match[0].split('.').map(Number)
+    if (octets.some((octet) => octet > 255)) continue
     // N.0.0.0 is a /8 network, never a host: reduced version number of Chromium browsers.
-    if (octets[1] === 0 && octets[2] === 0 && octets[3] === 0) return match
-    return FILTERED
-  })
+    if (octets[1] === 0 && octets[2] === 0 && octets[3] === 0) continue
+    ranges.push([match.index, IPV4.lastIndex])
+  }
+  return ranges
 }
 
 /** Runs of hexadecimal digits and `:`: IPv6 candidates, validated by `isIpv6`. */
@@ -303,19 +303,22 @@ function isIpv6(candidate: string): boolean {
  * separator (`ip:2001:db8::1`, `from:fe80::1:`); without it, the run must not touch a word
  * (`std::string` is not an address).
  */
-function scrubIpv6(text: string): string {
-  if (!text.includes(':')) return text
-  return text.replace(IPV6_RUN, (match, offset: number) => {
+function ipv6s(text: string): Range[] {
+  const ranges: Range[] = []
+  if (!text.includes(':')) return ranges
+  IPV6_RUN.lastIndex = 0
+  for (let run = IPV6_RUN.exec(text); run; run = IPV6_RUN.exec(text)) {
+    const [match] = run
+    const offset = run.index
     let start = 0
     let end = match.length
     if (match.charAt(0) === ':' && match.charAt(1) !== ':') start = 1
     if (match.charAt(end - 1) === ':' && match.charAt(end - 2) !== ':') end--
-    const candidate = match.slice(start, end)
-    if (start === 0 && WORD_CHAR.test(text.charAt(offset - 1))) return match
-    if (end === match.length && WORD_CHAR.test(text.charAt(offset + match.length))) return match
-    if (!isIpv6(candidate)) return match
-    return match.slice(0, start) + FILTERED + match.slice(end)
-  })
+    if (start === 0 && WORD_CHAR.test(text.charAt(offset - 1))) continue
+    if (end === match.length && WORD_CHAR.test(text.charAt(offset + match.length))) continue
+    if (isIpv6(match.slice(start, end))) ranges.push([offset + start, offset + end])
+  }
+  return ranges
 }
 
 /**
@@ -327,13 +330,34 @@ function scrubIpv6(text: string): string {
 const LARAVEL_APP_KEY =
   /(?<![A-Za-z0-9+/])base64:(?:(?:[A-Za-z0-9+]|\\?\/){43}=|(?:[A-Za-z0-9+]|\\?\/){22}==)(?![A-Za-z0-9+/=])/g
 
+function laravelKeys(text: string): Range[] {
+  const ranges: Range[] = []
+  if (!text.includes('base64:')) return ranges
+  LARAVEL_APP_KEY.lastIndex = 0
+  for (let key = LARAVEL_APP_KEY.exec(text); key; key = LARAVEL_APP_KEY.exec(text)) {
+    ranges.push([key.index, LARAVEL_APP_KEY.lastIndex])
+  }
+  return ranges
+}
+
+/** Applied in this order, each on a text where the matches of the previous ones are hidden. */
+const RULES = [laravelKeys, emails, cards, ipv4s, ipv6s]
+
 /**
- * Replaces email addresses, Laravel application keys, card numbers (Luhn), IPv4 and IPv6 addresses;
- * the rest of the text is kept.
+ * Replaces Laravel application keys, email addresses, card numbers (Luhn), IPv4 and IPv6 addresses,
+ * and secrets with a known format; the rest of the text is kept. Secrets are searched in the original
+ * text and added to the other matches: no rule can hide a match of another one.
  */
 export function scrubText(text: string): string {
-  const withoutKeys = text.includes('base64:') ? text.replace(LARAVEL_APP_KEY, FILTERED) : text
-  return scrubIpv6(scrubIpv4(scrubCards(scrubEmails(withoutKeys))))
+  const ranges = knownSecrets(text)
+  let visible = text
+  for (const rule of RULES) {
+    const found = rule(visible)
+    if (found.length === 0) continue
+    visible = hideRanges(visible, found)
+    for (const range of found) ranges.push(range)
+  }
+  return filterRanges(text, ranges)
 }
 
 // --- Query strings and URLs -----------------------------------------------------------------
@@ -549,8 +573,6 @@ function valueRange(text: string, start: number, lineValue: boolean): [number, n
 const TAG_NAME_CHAR = /[A-Za-z0-9_.:-]/
 const MAX_TAG_LENGTH = 2000
 const LABEL_ATTRIBUTES = new Set(['name', 'key', 'id'])
-
-type Range = [from: number, to: number]
 
 /**
  * Opening tag `<...>` from `open` to `close` (the next `>`, with no `<` in between):

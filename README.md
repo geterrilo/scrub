@@ -29,7 +29,8 @@ The input is never changed. If the scrubbing of an event ever failed, the result
 
 **In any free text** (messages, breadcrumbs, tags, extra data, local variables, headers...), the match is replaced and the rest is kept:
 
-- email addresses, IPv4 and IPv6 addresses, card numbers (13 to 19 digits that pass Luhn), Laravel application keys;
+- email addresses, IPv4 and IPv6 addresses, card numbers (13 to 19 digits that pass Luhn), IBANs (length of the country and check key);
+- secrets with a known format: tokens of Stripe, GitHub, GitLab, AWS, Google, Slack, npm, OpenAI, Anthropic, SendGrid, Sentry and Errilo, JWTs, `Bearer` tokens, PEM private keys, Laravel application keys. The list is in [`src/secrets.ts`](src/secrets.ts);
 - the value of a sensitive name: `password=x`, `token: x`, `"secret": "x"`, `Authorization: Bearer x`, `<password>x</password>`, also URL-encoded or in JSON serialized in a string;
 - in URLs of any scheme: the credentials (`postgres://user:pass@db`) and the sensitive parameters.
 
@@ -43,7 +44,9 @@ The input is never changed. If the scrubbing of an event ever failed, the result
 
 No rule set finds everything. Filter these at the source, in the `beforeSend` of your SDK:
 
-- a secret without a telling name nor a known pattern: a password alone in a sentence, a token in the path of a URL (`/reset/abc`);
+- names, phone numbers, postal addresses, social security numbers;
+- a secret without a telling name nor a known format: a password alone in a sentence, a token in the path of a URL (`/reset/abc`), the signature of a URL (`X-Amz-Signature`);
+- what you put in `environment`, `release` or the other fields that are kept;
 - a secret written in the source code lines, function names or file names of a stack trace;
 - obfuscated email addresses.
 
