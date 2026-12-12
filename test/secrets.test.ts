@@ -77,6 +77,69 @@ describe('secrets with a known format', () => {
     }
   })
 
+  test('filters the token after a repeated Bearer', () => {
+    for (const words of ['Bearer Bearer ', 'bearer Bearer  bearer ', 'Bearer%20Bearer%20']) {
+      assert.equal(scrubString(`sent ${words}${random(30)} ok`), `sent ${words}${F} ok`)
+    }
+    assert.equal(scrubString('Bearer bearer authentication'), 'Bearer bearer authentication')
+    // As before: `bearer+...` is long enough to be the token of the first word.
+    assert.equal(scrubString('bearer+bearer+hunter390130261'), `bearer+${F}`)
+  })
+
+  test('filters a token glued to another match', () => {
+    for (const token of Object.values(TOKENS)) {
+      for (const before of ['10.1.2.3', '4111 1111 1111 1111', '2001:db8::1 10.0.0.1']) {
+        const scrubbed = scrubString(`a ${before}${token}`)
+        assert.equal(scrubbed.replaceAll(F, '').trim(), 'a', scrubbed)
+      }
+    }
+    // The domain of the email reads the first letters of the token.
+    for (const name of [
+      'GitHub token',
+      'Stripe secret key',
+      'npm token',
+      'Errilo token',
+      'Sentry token',
+    ]) {
+      assert.equal(scrubString(`to jane@example.com${TOKENS[name]} ok`), `to ${F} ok`)
+    }
+    const withUnderscore = [
+      join('AI', 'za', random(10), '_', random(24)),
+      join('sk', '-ant-', 'api03-', random(60), '_', random(30)),
+      [
+        join('ey', 'J', random(40)),
+        join('ey', 'J', random(150)),
+        join(random(20), '_', random(22)),
+      ].join('.'),
+    ]
+    for (const token of withUnderscore) {
+      assert.equal(scrubString(`to jane@example.com${token} ok`), `to ${F} ok`)
+    }
+    assert.equal(scrubString('jane@example.com_backup'), `${F}_backup`)
+  })
+
+  test('filters a private key and an IBAN encoded for a URL, outside of a parameter', () => {
+    const key = encodeURIComponent(pem('RSA PRIVATE KEY', random(64)))
+    for (const secret of [
+      key,
+      key.replaceAll('%20', '+'),
+      'FR14%202004%201010%200505%200001%203M02%20606',
+      'DE89+3704+0044+0532+0130+00',
+    ]) {
+      assert.equal(scrubString(`a ${secret} b`), `a ${F} b`)
+      assert.equal(
+        scrubString(`https://example.com/x/${secret}?ok=1`),
+        `https://example.com/x/${F}?ok=1`,
+      )
+    }
+  })
+
+  test('an encoded marker does not close a private key that begins in clear', () => {
+    const key = `-----BEGIN PRIVATE KEY-----${random(20)}-----END+PRIVATE+KEY-----`
+    assert.equal(scrubString(`a ${key} still the key`), `a ${F}`)
+    assert.equal(scrubString(`-----BEGIN%20PRIVATE%20KEY-----x ${key} still the key`), F)
+  })
+
   test('filters a PEM private key, truncated or not, and keeps a certificate', () => {
     for (const kind of ['PRIVATE KEY', 'RSA PRIVATE KEY', 'OPENSSH PRIVATE KEY']) {
       const key = pem(kind, random(64))
@@ -166,6 +229,18 @@ describe('secrets with a known format', () => {
       'DE89',
       'whsec_/',
       'errilo_a.',
+      'bearer+',
+      'Bearer%20',
+      'bearer bearer\\n',
+      'a@ghp_',
+      'a@b.eyJ_',
+      'a@eyJeyJeyJ',
+      `a@${'eyJ'.repeat(170)}_${'x'.repeat(20_000)} `,
+      '10.0.0.1eyJaaaaaa.',
+      '10.0.0.1_',
+      '-----BEGIN%20',
+      'DE89%20',
+      'DE89+',
     ]) {
       const text = part.repeat(Math.ceil(size / part.length))
       const started = performance.now()

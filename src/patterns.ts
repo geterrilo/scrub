@@ -6,7 +6,7 @@
 
 import { FILTERED } from './markers.ts'
 import { filterRanges, hideRanges, type Range } from './ranges.ts'
-import { knownSecrets } from './secrets.ts'
+import { knownSecrets, swallowedSecrets } from './secrets.ts'
 
 // --- Key names ------------------------------------------------------------------------------
 
@@ -346,18 +346,26 @@ const RULES = [laravelKeys, emails, cards, ipv4s, ipv6s]
 /**
  * Replaces Laravel application keys, email addresses, card numbers (Luhn), IPv4 and IPv6 addresses,
  * and secrets with a known format; the rest of the text is kept. Secrets are searched in the original
- * text and added to the other matches: no rule can hide a match of another one.
+ * text, then where the other matches are hidden (a token glued to one of them has no boundary
+ * before), and all are filtered together: no rule can hide a match of another one.
  */
 export function scrubText(text: string): string {
-  const ranges = knownSecrets(text)
+  const secrets = knownSecrets(text)
+  const matches: Range[] = []
   let visible = text
   for (const rule of RULES) {
     const found = rule(visible)
     if (found.length === 0) continue
     visible = hideRanges(visible, found)
-    for (const range of found) ranges.push(range)
+    for (const range of found) matches.push(range)
   }
-  return filterRanges(text, ranges)
+  if (matches.length === 0) return filterRanges(text, secrets)
+  return filterRanges(text, [
+    ...matches,
+    ...secrets,
+    ...knownSecrets(visible),
+    ...swallowedSecrets(text, matches),
+  ])
 }
 
 // --- Query strings and URLs -----------------------------------------------------------------

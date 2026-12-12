@@ -15,33 +15,44 @@ const AFTER_ESCAPE = String.raw`(?<=\\[bfnrt]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2})
  * Tokens with a fixed prefix. Publishable keys (Stripe `pk_`) are public by design: kept. A match
  * starts at the beginning of a run only, so a long run is read once.
  */
+const PREFIXED_TOKEN_FORMATS = [
+  '[sr]k_(?:live|test)_[A-Za-z0-9]{16,}', // Stripe
+  'whsec_[A-Za-z0-9+/]{24,}=*', // Stripe and Svix webhooks
+  'gh[pousr]_[A-Za-z0-9]{36,}', // GitHub
+  'github_pat_[A-Za-z0-9_]{50,}',
+  'glpat-[A-Za-z0-9_-]{20,}', // GitLab
+  '(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])', // AWS
+  'AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])', // Google
+  'xox[a-z]-[A-Za-z0-9-]{10,}', // Slack
+  'xapp-[0-9]-[A-Za-z0-9-]{10,}',
+  'npm_[A-Za-z0-9]{36,}',
+  'sk-(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{20,}', // OpenAI, Anthropic
+  'sk-[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])',
+  'SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])', // SendGrid
+  'errilo_[A-Za-z0-9]{2,48}\\.[A-Za-z0-9_-]{40,}', // Errilo
+  'sntry[su]_[A-Za-z0-9+/=_-]{20,}', // Sentry
+  'eyJ[A-Za-z0-9_-]{5,}\\.eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]*', // JWT
+].join('|')
 const PREFIXED_TOKEN = new RegExp(
-  `(?:(?<![A-Za-z0-9_-])|${AFTER_ESCAPE})(?:${[
-    '[sr]k_(?:live|test)_[A-Za-z0-9]{16,}', // Stripe
-    'whsec_[A-Za-z0-9+/]{24,}=*', // Stripe and Svix webhooks
-    'gh[pousr]_[A-Za-z0-9]{36,}', // GitHub
-    'github_pat_[A-Za-z0-9_]{50,}',
-    'glpat-[A-Za-z0-9_-]{20,}', // GitLab
-    '(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])', // AWS
-    'AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])', // Google
-    'xox[a-z]-[A-Za-z0-9-]{10,}', // Slack
-    'xapp-[0-9]-[A-Za-z0-9-]{10,}',
-    'npm_[A-Za-z0-9]{36,}',
-    'sk-(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{20,}', // OpenAI, Anthropic
-    'sk-[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])',
-    'SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])', // SendGrid
-    'errilo_[A-Za-z0-9]{2,48}\\.[A-Za-z0-9_-]{40,}', // Errilo
-    'sntry[su]_[A-Za-z0-9+/=_-]{20,}', // Sentry
-    'eyJ[A-Za-z0-9_-]{5,}\\.eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]*', // JWT
-  ].join('|')})`,
+  `(?:(?<![A-Za-z0-9_-])|${AFTER_ESCAPE})(?:${PREFIXED_TOKEN_FORMATS})`,
   'g',
 )
+/** At a given position, whatever comes before. */
+const PREFIXED_TOKEN_HERE = new RegExp(PREFIXED_TOKEN_FORMATS, 'y')
 
-/** Blanks and quotes between `Bearer` and the token, escaped or URL-encoded too. */
-const BEARER = new RegExp(
-  `(?:(?<![A-Za-z0-9])|${AFTER_ESCAPE})${String.raw`(bearer(?:[ \t"'+]|\\[nrt"']|%2[027]|%0[9ad]){1,8})([a-z0-9._~+/-]+=*)`}`,
-  'gi',
-)
+/** `Bearer`, then blanks and quotes before the token, escaped or URL-encoded too. */
+const BEARER_WORD = String.raw`bearer(?:[ \t"'+]|\\[nrt"']|%2[027]|%0[9ad]){1,8}`
+const bearer = (words: string) =>
+  new RegExp(
+    `(?:(?<![A-Za-z0-9])|${AFTER_ESCAPE})(${words})${String.raw`([a-z0-9._~+/-]+=*)`}`,
+    'gi',
+  )
+const BEARER = bearer(BEARER_WORD)
+/**
+ * Searched besides `BEARER`, which takes the second word for a token. The token can be the last
+ * `bearer` of a long run, so the run always matches: it is read once.
+ */
+const REPEATED_BEARER = bearer(`(?:${BEARER_WORD}){2,}`)
 const MIN_BEARER_LENGTH = 16
 
 function prefixedTokens(text: string, ranges: Range[]): void {
@@ -52,29 +63,39 @@ function prefixedTokens(text: string, ranges: Range[]): void {
 }
 
 /** `Bearer <token>`: the word is kept. Ordinary words (`Bearer authentication`) have no digit. */
-function bearerTokens(text: string, ranges: Range[]): void {
-  BEARER.lastIndex = 0
-  for (let match = BEARER.exec(text); match; match = BEARER.exec(text)) {
+function bearerTokens(text: string, pattern: RegExp, ranges: Range[]): void {
+  pattern.lastIndex = 0
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     const [, word = '', token = ''] = match
     if (token.length < MIN_BEARER_LENGTH || !/[0-9]/.test(token)) continue
-    ranges.push([match.index + word.length, BEARER.lastIndex])
+    ranges.push([match.index + word.length, pattern.lastIndex])
   }
 }
 
-const KEY_BEGIN = /-----BEGIN (?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----/g
-const KEY_END = /-----END (?:[A-Z0-9]{1,16} ){0,3}PRIVATE KEY(?: BLOCK)?-----/g
+const pemMarkers = (space: string) =>
+  ['BEGIN', 'END'].map(
+    (word) =>
+      new RegExp(
+        `-----${word}${space}(?:[A-Z0-9]{1,16}${space}){0,3}PRIVATE${space}KEY(?:${space}BLOCK)?-----`,
+        'g',
+      ),
+  ) as [begin: RegExp, end: RegExp]
+/**
+ * Searched apart: a key that begins in clear is not closed by an encoded marker, it is filtered up
+ * to the end of the text.
+ */
+const PRIVATE_KEYS = [pemMarkers(' '), pemMarkers(String.raw`(?: |%20|\+)`)] as const
 
 /** PEM private keys, markers included; a truncated key is filtered up to the end of the text. */
-function privateKeys(text: string, ranges: Range[]): void {
-  if (!text.includes('-----BEGIN ')) return
-  KEY_BEGIN.lastIndex = 0
-  for (let begin = KEY_BEGIN.exec(text); begin !== null; begin = KEY_BEGIN.exec(text)) {
-    KEY_END.lastIndex = KEY_BEGIN.lastIndex
-    const closed = KEY_END.exec(text) !== null
-    const to = closed ? KEY_END.lastIndex : text.length
-    ranges.push([begin.index, to])
+function privateKeys(text: string, [begin, end]: [RegExp, RegExp], ranges: Range[]): void {
+  begin.lastIndex = 0
+  for (let match = begin.exec(text); match; match = begin.exec(text)) {
+    end.lastIndex = begin.lastIndex
+    const closed = end.test(text)
+    const to = closed ? end.lastIndex : text.length
+    ranges.push([match.index, to])
     if (!closed) return
-    KEY_BEGIN.lastIndex = to
+    begin.lastIndex = to
   }
 }
 
@@ -118,7 +139,13 @@ function hasValidKey(iban: string): boolean {
   return remainder === 1
 }
 
-/** IBANs in capital letters, in one piece or in groups separated by a single space or hyphen. */
+/** Length of the separator of two groups at `index`, 0 without one. */
+function separatorLength(text: string, index: number): number {
+  if (/[ +-]/.test(text.charAt(index))) return 1
+  return text.startsWith('%20', index) ? 3 : 0
+}
+
+/** IBANs in capital letters, in one piece or in groups separated by a hyphen or a space (`%20`, `+`). */
 function ibans(text: string, ranges: Range[]): void {
   IBAN_START.lastIndex = 0
   for (let start = IBAN_START.exec(text); start; start = IBAN_START.exec(text)) {
@@ -128,11 +155,11 @@ function ibans(text: string, ranges: Range[]): void {
     let iban = ''
     let end = index
     while (iban.length < length) {
-      const separated = /[ -]/.test(text.charAt(end)) && iban.length >= 4
-      const char = text.charAt(separated ? end + 1 : end)
+      if (iban.length >= 4) end += separatorLength(text, end)
+      const char = text.charAt(end)
       if (!IBAN_CHAR.test(char)) break
       iban += char
-      end += separated ? 2 : 1
+      end++
     }
     if (iban.length < length || WORD_CHAR.test(text.charAt(end)) || !hasValidKey(iban)) continue
     ranges.push([index, end])
@@ -143,8 +170,32 @@ function ibans(text: string, ranges: Range[]): void {
 export function knownSecrets(text: string): Range[] {
   const ranges: Range[] = []
   prefixedTokens(text, ranges)
-  bearerTokens(text, ranges)
-  privateKeys(text, ranges)
+  bearerTokens(text, BEARER, ranges)
+  bearerTokens(text, REPEATED_BEARER, ranges)
+  if (text.includes('-----BEGIN')) {
+    for (const markers of PRIVATE_KEYS) privateKeys(text, markers, ranges)
+  }
   ibans(text, ranges)
+  return ranges
+}
+
+/** How far back a swallowed token can begin: enough for the keys and most JWTs, and a bounded cost. */
+const MAX_SWALLOWED = 256
+
+/**
+ * Tokens that begin inside another match: the domain of `jane@example.comghp_...` reads `ghp` too, and
+ * stops at the `_` that no domain holds.
+ */
+export function swallowedSecrets(text: string, matches: readonly Range[]): Range[] {
+  const ranges: Range[] = []
+  for (const [from, to] of matches) {
+    if (text.charAt(to) !== '_') continue
+    for (let start = Math.max(from, to - MAX_SWALLOWED); start < to; start++) {
+      PREFIXED_TOKEN_HERE.lastIndex = start
+      if (!PREFIXED_TOKEN_HERE.test(text)) continue
+      ranges.push([start, PREFIXED_TOKEN_HERE.lastIndex])
+      break
+    }
+  }
   return ranges
 }
