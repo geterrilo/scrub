@@ -1,0 +1,59 @@
+{
+  "name": "@errilo/scrub",
+  "version": "0.0.0",
+  "description": "Remove secrets and personal data from Sentry-compatible error events. The rules Errilo runs at ingestion, for Node.js and browsers. No dependency.",
+  "keywords": [
+    "scrub",
+    "pii",
+    "gdpr",
+    "redact",
+    "personal-data",
+    "error-tracking",
+    "sentry",
+    "errilo"
+  ],
+  "license": "MIT",
+  "author": "IOfate",
+  "homepage": "https://github.com/geterrilo/scrub#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geterrilo/scrub.git"
+  },
+  "bugs": "https://github.com/geterrilo/scrub/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings",
+    "format": "biome check --write .",
+    "format:check": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "build": "node scripts/build.ts",
+    "check:package": "node scripts/check-package.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@commitlint/types": "21.3.0",
+    "@types/node": "24.19.4",
+    "oxlint": "1.96.0",
+    "typescript": "7.0.2"
+  }
+}

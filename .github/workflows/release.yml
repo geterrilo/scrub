@@ -1,0 +1,101 @@
+# Releases: release-please keeps a release pull request up to date from the commits of `main`
+# (SemVer from Conventional Commits, CHANGELOG.md). Merging it creates the tag and the GitHub
+# Release; the build job then checks and packs that tag, read-only, and the publish job publishes
+# the tarball to npm once `vars.NPM_PUBLISH` is `true` (npm trusted publishing with provenance, no
+# long-lived token).
+#
+# This is the only workflow with `contents: write` and `id-token: write`. The publish job runs no
+# code of the repository nor of its dependencies: it only receives the tarball the build job
+# checked. npm refuses a version that exists: a published version is never overwritten.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5.0.0
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    name: Build ${{ needs.release-please.outputs.tag }}
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test
+
+      - run: pnpm build
+
+      - name: Package (contents, no Node.js import, loads)
+        run: pnpm check:package
+
+      - name: Pack
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish ${{ needs.release-please.outputs.tag }}
+    needs: [release-please, build]
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: package
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish to npm (trusted publishing, provenance)
+        run: |
+          npm install --global npm@11.21.3
+          npm publish ./*.tgz --access public --provenance
