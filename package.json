@@ -1,6 +1,6 @@
 {
   "name": "@errilo/scrub",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Remove secrets and personal data from Sentry-compatible error events. The rules Errilo runs at ingestion, for Node.js and browsers. No dependency.",
   "keywords": [
     "scrub",
