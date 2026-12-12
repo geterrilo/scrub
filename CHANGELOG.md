@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/geterrilo/scrub/compare/v0.1.1...v0.1.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* filter repeated Bearer, glued secrets and URL-encoded keys ([49638e2](https://github.com/geterrilo/scrub/commit/49638e29ab1a75aaf3cae914389534415f6cdcfd)), closes [#5](https://github.com/geterrilo/scrub/issues/5)
+
 ## [0.1.1](https://github.com/geterrilo/scrub/compare/v0.1.0...v0.1.1) (2026-12-12)
 
 
