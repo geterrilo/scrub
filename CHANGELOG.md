@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/geterrilo/scrub/compare/v0.1.3...v0.1.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* keep numeric user ids ([da2ae85](https://github.com/geterrilo/scrub/commit/da2ae85931f813255d573f4efb48e7a2f0632d99)), closes [#11](https://github.com/geterrilo/scrub/issues/11)
+
 ## [0.1.3](https://github.com/geterrilo/scrub/compare/v0.1.2...v0.1.3) (2026-12-13)
 
 
