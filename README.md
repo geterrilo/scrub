@@ -50,7 +50,8 @@ No rule set finds everything. Filter these at the source, in the `beforeSend` of
 - a secret without a telling name nor a known format: a password alone in a sentence, a token in the path of a URL (`/reset/abc`), the signature of a URL (`X-Amz-Signature`);
 - what you put in `environment`, `release` or the other fields that are kept;
 - a secret written in the source code lines, function names or file names of a stack trace;
-- obfuscated email addresses.
+- obfuscated email addresses;
+- digits inside a UUID: in free text, a well-formed UUID (version 1 to 8) is never read as a card number, unless a letter, a digit or a hyphen is glued to it. Under a sensitive name, it is filtered like any other value.
 
 It can also filter too much: a version number like `1.2.3.4` in free text, a numeric identifier that happens to pass Luhn, a name like `secretary`.
 

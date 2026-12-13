@@ -199,11 +199,29 @@ const groupEnds: number[] = []
 const groupOffsets: number[] = []
 
 /**
+ * Well-formed UUID (version 1 to 8, RFC 9562 variant), with no letter, digit or hyphen glued to it:
+ * a longer run of groups is not a UUID. Every part has a fixed length: linear.
+ */
+const UUID =
+  /(?<![A-Za-z0-9-])[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![A-Za-z0-9-])/gi
+
+function uuids(text: string): Range[] {
+  const ranges: Range[] = []
+  UUID.lastIndex = 0
+  for (let match = UUID.exec(text); match; match = UUID.exec(text)) {
+    ranges.push([match.index, UUID.lastIndex])
+  }
+  return ranges
+}
+
+/**
  * Card numbers: groups of digits separated by a single space or hyphen; any run of consecutive
  * groups that totals 13 to 19 digits and passes Luhn is filtered. The digits of a run are read
- * once; each candidate window costs at most 19 operations.
+ * once; each candidate window costs at most 19 operations. UUIDs are hidden from this rule only:
+ * their digits can pass Luhn, and must not extend a card number next to them.
  */
-function cards(text: string): Range[] {
+function cards(original: string): Range[] {
+  const text = hideRanges(original, uuids(original))
   const ranges: Range[] = []
   let index = 0
   const length = text.length

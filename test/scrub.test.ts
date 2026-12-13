@@ -6,6 +6,7 @@ import {
   scrubEvent,
   scrubEventPayload,
   scrubFeedbackPayload,
+  scrubString,
   TRUNCATED,
 } from '../src/index.ts'
 import { assert } from './assert.ts'
@@ -269,6 +270,80 @@ describe('scrubEvent', () => {
     assert.equal(out.threads.values[0].stacktrace.frames[0].vars.n, F)
   })
 
+  test('keeps UUIDs whole, even when their digits pass Luhn', () => {
+    for (const uuid of [
+      '5d480a48-0355-4209-8162-1795b771e5e8',
+      '6db6694d-1363-4484-8452-21962d8c7d14',
+      '6DB6694D-1363-4484-8452-21962D8C7D14',
+    ]) {
+      for (const text of [
+        uuid,
+        `compat ${uuid}`,
+        `order "${uuid}", attempt 2`,
+        `${uuid} ${uuid}`,
+        `https://shop.example/orders/${uuid}?step=2`,
+        `https://shop.example/orders?id=${uuid}&step=2`,
+      ]) {
+        assert.equal(scrubString(text), text)
+        assert.equal(scrub({ message: text }).message, text)
+      }
+    }
+  })
+
+  test('keeps many random UUIDs whole', () => {
+    // mulberry32, from a fixed seed: the same UUIDs on every run.
+    let state = 9
+    const random = () => {
+      state = (state + 0x6d2b79f5) | 0
+      let mixed = Math.imul(state ^ (state >>> 15), state | 1)
+      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32
+    }
+    const hex = (length: number) =>
+      Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('')
+    for (let i = 0; i < 50_000; i++) {
+      const version = 1 + (i % 8)
+      const variant = '89ab'.charAt(Math.floor(random() * 4))
+      const uuid = `${hex(8)}-${hex(4)}-${version}${hex(3)}-${variant}${hex(3)}-${hex(12)}`
+      assert.equal(scrubString(`compat ${uuid} end`), `compat ${uuid} end`)
+    }
+  })
+
+  test('filters a card number next to a UUID, or that only looks like a part of one', () => {
+    const cards = ['4111111111111111', '4111 1111 1111 1111', '4111-1111-1111-1111']
+    const uuids = [
+      '5d480a48-0355-4209-8162-1795b771e5e8',
+      // Only digits; the last group and `4111` pass Luhn together.
+      '12345678-1234-4123-8123-000000000008',
+    ]
+    for (const card of cards) {
+      assert.equal(scrubString(card), F)
+      for (const uuid of uuids) {
+        for (const separator of [' ', ', ', '/', ':', '_']) {
+          assert.equal(scrubString(card + separator + uuid), F + separator + uuid)
+          assert.equal(scrubString(uuid + separator + card), uuid + separator + F)
+        }
+      }
+      // Glued by a hyphen: not a UUID any more, the card number is searched everywhere.
+      assert.notInclude(scrubString(`${card}-${uuids[0]}`), '1111')
+      assert.notInclude(scrubString(`${uuids[0]}-${card}`), '1111')
+    }
+    // The groups of a UUID, but not its variant.
+    assert.equal(scrubString('aaaaaaaa-4111-1111-1111-1111aaaaaaaa'), `aaaaaaaa-${F}aaaaaaaa`)
+  })
+
+  test('applies the other rules to a UUID and around it, and needs a UUID with nothing glued', () => {
+    const uuid = '5d480a48-0355-4209-8162-1795b771e5e8'
+    assert.equal(scrubString(`token=${uuid}`), `token=${F}`)
+    assert.equal(scrubString(`${uuid}@example.com`), F)
+    assert.equal(scrubString(`${uuid} 192.168.1.20`), `${uuid} ${F}`)
+    assert.equal(scrub({ extra: { session_id: uuid } }).extra.session_id, F)
+    // A letter, a digit or a hyphen glued to it: not a UUID.
+    for (const glued of [`x${uuid}`, `${uuid}0`, `-${uuid}`, `${uuid}-`]) {
+      assert.include(scrubString(glued), F)
+    }
+  })
+
   test('filters the APP_KEY of Laravel by its name, at any depth', () => {
     assert.isTrue(isSensitiveKey('APP_KEY'))
     assert.isTrue(isSensitiveKey('appKey'))
@@ -516,6 +591,20 @@ describe('scrubEvent', () => {
       const out = scrub({ message: '1 '.repeat(524_288) }).message as string
       assert.isString(out)
     })
+
+    // Very long runs of UUIDs, and of what is almost one.
+    for (const part of [
+      '5d480a48-0355-4209-8162-1795b771e5e8 ',
+      '5d480a48-0355-4209-8162-1795b771e5e8-',
+      '5d480a48-0355-4209-8162-1795b771e5e',
+      '5d480a48-0355-4209-8162-',
+      '12345678-',
+      '00000000-0000-4000-8000-000000000000',
+    ]) {
+      timed(`UUIDs: ${part}`, () => {
+        assert.isString(scrub({ message: part.repeat(Math.ceil(1_000_000 / part.length)) }).message)
+      })
+    }
 
     // JSON too deep for the stack, in a string.
     timed('deep JSON', () => {
