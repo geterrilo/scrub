@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/geterrilo/scrub/compare/v0.1.2...v0.1.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* keep UUIDs whole ([bcb4bf9](https://github.com/geterrilo/scrub/commit/bcb4bf926b010bd8acdc7f35389a1375ca0e6d0e)), closes [#9](https://github.com/geterrilo/scrub/issues/9)
+
 ## [0.1.2](https://github.com/geterrilo/scrub/compare/v0.1.1...v0.1.2) (2026-12-12)
 
 
