@@ -51,9 +51,10 @@ No rule set finds everything. Filter these at the source, in the `beforeSend` of
 - what you put in `environment`, `release` or the other fields that are kept;
 - a secret written in the source code lines, function names or file names of a stack trace;
 - obfuscated email addresses;
-- digits inside a UUID: in free text, a well-formed UUID (version 1 to 8) is never read as a card number, unless a letter, a digit or a hyphen is glued to it. Under a sensitive name, it is filtered like any other value.
+- digits inside a UUID: in free text, a well-formed UUID (version 1 to 8) is never read as a card number, unless a letter, a digit or a hyphen is glued to it. Under a sensitive name, it is filtered like any other value;
+- a card number used as a `user.id`, without spaces or hyphens: a `user.id` made of digits only is kept, because nothing tells a long numeric id from a card number. With a separator, it is filtered.
 
-It can also filter too much: a version number like `1.2.3.4` in free text, a numeric identifier that happens to pass Luhn, a name like `secretary`.
+It can also filter too much: a version number like `1.2.3.4` in free text, a numeric identifier that happens to pass Luhn (except in `user.id`), a name like `secretary`.
 
 ## API
 

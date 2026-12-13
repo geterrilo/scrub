@@ -344,6 +344,55 @@ describe('scrubEvent', () => {
     }
   })
 
+  test('keeps a user.id made of digits only, even when it passes Luhn', () => {
+    for (const id of ['123456789012345671', '4111111111111111', 4111111111111111, 42]) {
+      assert.deepEqual(scrub({ user: { id } }).user, { id })
+      assert.deepEqual(scrubFeedbackPayload({ user: { id } }).payload.user, { id })
+    }
+  })
+
+  test('applies every rule to a user.id that is not made of digits only', () => {
+    for (const id of [
+      'jane@example.com',
+      '203.0.113.9',
+      '2001:db8::1',
+      '4111-1111-1111-1111',
+      '4111 1111 1111 1111',
+      -4111111111111111,
+    ]) {
+      assert.deepEqual(scrub({ user: { id } }).user, { id: F })
+    }
+    assert.equal(scrub({ user: { id: 'user 4111111111111111' } }).user.id, `user ${F}`)
+    // Only the value itself is exempt, not what it holds.
+    for (const id of [
+      ['4111111111111111'],
+      { id: '4111111111111111' },
+      '{"id":"4111111111111111"}',
+      '"4111111111111111"',
+    ]) {
+      assert.notInclude(JSON.stringify(scrub({ user: { id } })), '4111')
+    }
+  })
+
+  test('filters a card number anywhere else than in user.id, even under the same names', () => {
+    for (const card of ['4111111111111111', 4111111111111111]) {
+      const user = { id: card }
+      const out = scrub({
+        id: card,
+        user: { username: card, ID: card, data: user },
+        tags: { id: card, 'user.id': card },
+        extra: { user },
+        contexts: { user },
+        request: { data: { user } },
+        message: `user.id ${card}`,
+      })
+      assert.notInclude(JSON.stringify(out), '4111')
+      // Not the `user` object of an event.
+      assert.notInclude(JSON.stringify(scrub({ user: [user] })), '4111')
+      assert.notInclude(JSON.stringify(scrub({ user: JSON.stringify(user) })), '4111')
+    }
+  })
+
   test('filters the APP_KEY of Laravel by its name, at any depth', () => {
     assert.isTrue(isSensitiveKey('APP_KEY'))
     assert.isTrue(isSensitiveKey('appKey'))

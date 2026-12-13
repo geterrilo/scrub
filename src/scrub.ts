@@ -5,7 +5,8 @@
  * Fails closed: **every** string of the event is scanned, except an explicit list of structural
  * paths (see `childZone`) that grouping, symbolication or display depend on (`release`,
  * `filename`, `function`, `user.ip_address`...). A sensitive key name, or the name of an email
- * field, filters the whole value at any depth, in these exempt paths too.
+ * field, filters the whole value at any depth, in these exempt paths too. A `user.id` made of
+ * digits only is kept (see `isNumericUserId`); any other `user.id` is scanned.
  *
  * The walk is iterative (explicit stack) and bounded. Beyond `MAX_SCRUB_DEPTH`, the subtree becomes
  * `[Filtered]` (constant size). Beyond `MAX_SCRUB_NODES`, the remaining nodes are dropped, never
@@ -118,6 +119,17 @@ function childZone(zone: Zone, key: string, truncateIps: boolean): Zone {
     default:
       return 'normal'
   }
+}
+
+/**
+ * Numeric `user.id` of the event: digits only, as a string or a JSON number. One long numeric id
+ * out of ten passes Luhn, and nothing tells it from a card number without separators: it is kept.
+ * Only the value itself, directly in the root `user` object (depth 1): an array, an object or JSON
+ * in a string is scanned as usual.
+ */
+function isNumericUserId(zone: Zone, depth: number, key: string, value: unknown): boolean {
+  if (zone !== 'user' || depth !== 1 || key !== 'id') return false
+  return (typeof value === 'string' || typeof value === 'number') && /^[0-9]+$/.test(String(value))
 }
 
 type Container = Record<string, unknown> | unknown[]
@@ -367,7 +379,9 @@ function scrubTree(value: unknown, startZone: Zone, budget: Budget): unknown {
           parent: copy,
           key: outputName,
           depth: depth + 1,
-          zone: childZone(zone, name, budget.truncateIp),
+          zone: isNumericUserId(zone, depth, name, child)
+            ? 'exempt'
+            : childZone(zone, name, budget.truncateIp),
         })
       }
     } else if (typeof source === 'number' && isScanned(zone) && isCardNumber(source)) {
