@@ -48,12 +48,12 @@
     "check:package": "node scripts/check-package.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/types": "21.3.0",
-    "@types/node": "26.6.11",
-    "oxlint": "1.96.0",
-    "typescript": "7.0.2"
+    "@types/node": "26.6.12",
+    "oxlint": "1.98.0",
+    "typescript": "7.1.2"
   }
 }
